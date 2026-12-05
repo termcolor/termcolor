@@ -31,7 +31,7 @@ from functools import cache
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from typing import Any
+    from typing import Any, TextIO
 
 
 ATTRIBUTES: dict[str, int] = {
@@ -92,11 +92,13 @@ _RGB_FORE_FMT = "38;2;%d;%d;%d"
 _RGB_BACK_FMT = "48;2;%d;%d;%d"
 
 
-@cache
-def can_colorize(
-    *, no_color: bool | None = None, force_color: bool | None = None
+def _can_colorize(
+    stream: TextIO,
+    *,
+    no_color: bool | None,
+    force_color: bool | None,
 ) -> bool:
-    """Check env vars and for tty/dumb terminal"""
+    """Check env vars and for tty/dumb terminal."""
     # First check overrides:
     # "User-level configuration files and per-instance command-line arguments should
     # override $NO_COLOR. A user should be able to export $NO_COLOR in their shell
@@ -119,13 +121,21 @@ def can_colorize(
     # Then check system:
     if os.environ.get("TERM") == "dumb":
         return False
-    if not hasattr(sys.stdout, "fileno"):
+    if not hasattr(stream, "fileno"):
         return False
 
     try:
-        return os.isatty(sys.stdout.fileno())
+        return os.isatty(stream.fileno())
     except OSError:
-        return sys.stdout.isatty()
+        return stream.isatty()
+
+
+@cache
+def can_colorize(
+    *, no_color: bool | None = None, force_color: bool | None = None
+) -> bool:
+    """Check env vars and for tty/dumb terminal."""
+    return _can_colorize(sys.stdout, no_color=no_color, force_color=force_color)
 
 
 def _check_rgb(rgb: tuple[int, int, int]) -> None:
@@ -246,6 +256,7 @@ def colored(
     *,
     no_color: bool | None = None,
     force_color: bool | None = None,
+    file: TextIO | None = None,
 ) -> str:
     """Colorize text.
 
@@ -269,13 +280,19 @@ def colored(
         colored('Hello, World!', 'red', 'on_black', ['bold', 'blink'])
         colored('Hello, World!', 'green')
         colored('Hello, World!', (255, 0, 255))  # Purple
+
+    The optional *file* argument is the stream that will receive the result. It
+    is used to decide whether color is supported, and defaults to ``sys.stdout``.
     """
     result = str(text)
-    if no_color is None and force_color is None:
-        # Fast path: functools.cache has a much cheaper key for no arguments
-        if not can_colorize():
+    if file is None:
+        if no_color is None and force_color is None:
+            # Fast path: functools.cache has a much cheaper key for no arguments
+            if not can_colorize():
+                return result
+        elif not can_colorize(no_color=no_color, force_color=force_color):
             return result
-    elif not can_colorize(no_color=no_color, force_color=force_color):
+    elif not _can_colorize(file, no_color=no_color, force_color=force_color):
         return result
 
     codes = []
@@ -336,6 +353,7 @@ def cprint(
                 attrs,
                 no_color=no_color,
                 force_color=force_color,
+                file=kwargs.get("file"),
             )
         ),
         **kwargs,
