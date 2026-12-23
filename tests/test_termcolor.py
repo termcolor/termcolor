@@ -406,3 +406,21 @@ def test_invalid_color_type(color: Any) -> None:
         TypeError, match="Expected a highlight name or a tuple of 3 ints"
     ):
         colored("text", on_color=color, force_color=True)
+
+
+def test_invalid_arguments_raise_even_when_color_disabled() -> None:
+    # A typo should not pass silently just because colour is off here,
+    # then fail when the same code runs on a colour terminal.
+    with pytest.raises(KeyError):
+        colored("text", "reed", no_color=True)
+    with pytest.raises(KeyError):
+        colored("text", on_color="on_reed", no_color=True)
+    with pytest.raises(KeyError):
+        colored("text", "red", attrs=["boldd"], no_color=True)
+    with pytest.raises(ValueError, match="Expected a tuple of 3 ints in range 0-255"):
+        colored("text", (256, 0, 0), no_color=True)
+
+
+def test_attrs_string_raises() -> None:
+    with pytest.raises(TypeError, match="Expected a list of attributes"):
+        colored("text", "red", attrs="bold", force_color=True)  # type: ignore[arg-type]
