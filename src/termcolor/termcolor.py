@@ -271,16 +271,16 @@ def colored(
         colored('Hello, World!', (255, 0, 255))  # Purple
     """
     result = str(text)
-    if no_color is None and force_color is None:
-        # Fast path: functools.cache has a much cheaper key for no arguments
-        if not can_colorize():
-            return result
-    elif not can_colorize(no_color=no_color, force_color=force_color):
-        return result
 
+    # Validate the colour, highlight and attributes even when colour is
+    # disabled, so a typo does not only fail on a colour terminal.
+    # fg.rgb() and bg.rgb() already validate unconditionally.
     codes = []
 
     if attrs is not None:
+        if isinstance(attrs, str):
+            msg = f"Expected a list of attributes, got {attrs!r}"
+            raise TypeError(msg)
         for attr in attrs:
             codes.append(str(ATTRIBUTES[attr]))  # noqa: PERF401  # faster than extend
 
@@ -303,6 +303,13 @@ def colored(
         else:
             msg = f"Expected a highlight name or a tuple of 3 ints, got {on_color!r}"
             raise TypeError(msg)
+
+    if no_color is None and force_color is None:
+        # Fast path: functools.cache has a much cheaper key for no arguments
+        if not can_colorize():
+            return result
+    elif not can_colorize(no_color=no_color, force_color=force_color):
+        return result
 
     if codes:
         result = f"\033[{';'.join(codes)}m{result}"
