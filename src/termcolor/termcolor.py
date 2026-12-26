@@ -231,7 +231,12 @@ class _Code(_Escape):
             enabled = can_colorize(no_color=no_color, force_color=force_color)
         if not enabled:
             return str(text)
-        return f"{self._on}{text!s}{self._off}"
+        result = str(text)
+        if self._off and self._off in result:
+            result = result.replace(self._off, self._off + self._on)
+        if RESET in result:
+            result = result.replace(RESET, RESET + self._on)
+        return f"{self._on}{result}{self._off}"
 
 
 # Reset everything. Empty when colour is disabled, unlike the raw RESET constant.
@@ -305,7 +310,10 @@ def colored(
             raise TypeError(msg)
 
     if codes:
-        result = f"\033[{';'.join(codes)}m{result}"
+        on = f"\033[{';'.join(codes)}m"
+        if RESET in result:
+            result = result.replace(RESET, RESET + on)
+        result = f"{on}{result}"
 
     result += RESET
 
