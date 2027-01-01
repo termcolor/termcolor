@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import os
 
 import pytest
@@ -380,6 +381,44 @@ def test_cprint_kwargs(
 
     # Act / Assert
     assert_cprint(capsys, expected, "text", color="cyan", **kwargs)
+
+
+def test_cprint_file_without_tty_has_no_color(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert cprint checks the target file, not stdout, for a tty"""
+    # Arrange: stdout is a tty, the file passed to cprint is not
+    monkeypatch.setattr(os, "isatty", lambda fd: True)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    monkeypatch.setattr("sys.stdout.fileno", lambda: 1)
+    stream = io.StringIO()
+
+    # Act
+    cprint("text", "red", file=stream)
+
+    # Assert
+    assert stream.getvalue() == "text\n"
+
+
+def test_cprint_file_with_tty_has_color(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Assert cprint colors a tty file even when stdout is not a tty"""
+    # Arrange: stdout is not a tty, the file passed to cprint is
+    monkeypatch.setattr(os, "isatty", lambda fd: fd == 2)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: False)
+    monkeypatch.setattr("sys.stdout.fileno", lambda: 1)
+
+    class TTYStream(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+        def fileno(self) -> int:
+            return 2
+
+    stream = TTYStream()
+
+    # Act
+    cprint("text", "red", file=stream)
+
+    # Assert
+    assert stream.getvalue() == "\x1b[31mtext\x1b[0m\n"
 
 
 @pytest.mark.parametrize(
